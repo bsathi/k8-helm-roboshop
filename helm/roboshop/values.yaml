@@ -1,0 +1,453 @@
+namespace: roboshop
+projectName: roboshop
+imagePullPolicy: Always
+createNamespace: false
+
+# Global imagePullSecrets (if you need private registries)
+imagePullSecrets: []
+
+services:
+  frontend:
+    enabled: true
+    workloadKind: Deployment
+    tier: frontend
+    image: "bsathi2020/frontend:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: LoadBalancer
+      port: 80
+    configMap:
+      enabled: true
+      data:
+        nginx.conf: |
+          user nginx;
+          worker_processes auto;
+          error_log /var/log/nginx/error.log notice;
+          pid /run/nginx.pid;
+
+          include /usr/share/nginx/modules/*.conf;
+
+          events {
+              worker_connections 1024;
+          }
+
+          http {
+              log_format  main  '$remote_addr - $remote_user [$time_local] "$request" '
+                                '$status $body_bytes_sent "$http_referer" '
+                                '"$http_user_agent" "$http_x_forwarded_for"';
+
+              access_log  /var/log/nginx/access.log  main;
+
+              sendfile            on;
+              tcp_nopush          on;
+              keepalive_timeout   65;
+              types_hash_max_size 4096;
+
+              include             /etc/nginx/mime.types;
+              default_type        application/octet-stream;
+
+              include /etc/nginx/conf.d/*.conf;
+
+              server {
+                  listen       8080;
+                  listen       [::]:8080;
+                  server_name  _;
+                  root         /usr/share/nginx/html;
+
+                  include /etc/nginx/default.d/*.conf;
+
+                  error_page 404 /404.html;
+                  location = /404.html {
+                  }
+
+                  error_page 500 502 503 504 /50x.html;
+                  location = /50x.html {
+                  }
+
+                  location /images/ {
+                    expires 5s;
+                    root   /usr/share/nginx/html;
+                    try_files $uri /images/placeholder.jpg;
+                  }
+                  location /api/catalogue/ { proxy_pass http://catalogue:8080/; }
+                  location /api/user/ { proxy_pass http://user:8080/; }
+                  location /api/cart/ { proxy_pass http://cart:8080/; }
+                  location /api/shipping/ { proxy_pass http://shipping:8080/; }
+                  location /api/payment/ { proxy_pass http://payment:8080/; }
+
+                  location /health {
+                    stub_status on;
+                    access_log off;
+                  }
+
+              }
+          }
+    volumeMounts:
+      - name: frontend-config
+        mountPath: /etc/nginx/nginx.conf
+        subPath: nginx.conf
+    volumes:
+      - name: frontend-config
+        configMap:
+          name: frontend
+    startupProbe:
+      httpGet:
+        path: /
+        port: liveness-port
+      failureThreshold: 12
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+
+  catalogue:
+    enabled: true
+    workloadKind: Deployment
+    tier: backend
+    image: "bsathi2020/catalogue:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 8080
+    configMap:
+      enabled: true
+      data:
+        MONGO: "true"
+        MONGO_URL: "mongodb://mongodb:27017/catalogue"
+    envFromConfigMap: true
+    startupProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 24
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+
+  cart:
+    enabled: true
+    workloadKind: Deployment
+    tier: backend
+    image: "bsathi2020/cart:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 8080
+    configMap:
+      enabled: true
+      data:
+        REDIS_HOST: "redis"
+        CATALOGUE_HOST: "catalogue"
+        CATALOGUE_PORT: "8080"
+    envFromConfigMap: true
+    startupProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 24
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+
+  user:
+    enabled: true
+    workloadKind: Deployment
+    tier: backend
+    image: "bsathi2020/user:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 8080
+    configMap:
+      enabled: true
+      data:
+        MONGO: "true"
+        REDIS_URL: "redis://redis:6379"
+        MONGO_URL: "mongodb://mongodb:27017/users"
+    envFromConfigMap: true
+    startupProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 24
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+
+  shipping:
+    enabled: true
+    workloadKind: Deployment
+    tier: backend
+    image: "bsathi2020/shipping:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 8080
+    configMap:
+      enabled: true
+      data:
+        CART_ENDPOINT: "cart:8080"
+        DB_HOST: "mysql"
+    envFromConfigMap: true
+    startupProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 36
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      initialDelaySeconds: 30
+      failureThreshold: 3
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      initialDelaySeconds: 30
+      failureThreshold: 3
+      periodSeconds: 15
+
+  payment:
+    enabled: true
+    workloadKind: Deployment
+    tier: backend
+    image: "bsathi2020/payment:v1"
+    replicas: 1
+    containerPort: 8080
+    portName: liveness-port
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 8080
+    configMap:
+      enabled: true
+      data:
+        CART_HOST: "cart"
+        CART_PORT: "8080"
+        USER_HOST: "user"
+        USER_PORT: "8080"
+        AMQP_HOST: "rabbitmq"
+        AMQP_USER: "roboshop"
+        AMQP_PASS: "roboshop123"
+    envFromConfigMap: true
+    startupProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 24
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: liveness-port
+      failureThreshold: 1
+      periodSeconds: 15
+
+  debug:
+    enabled: true
+    workloadKind: Pod
+    tier: utility
+    image: "bsathi2020/debug:v1"
+    labels:
+      name: debug
+    service:
+      enabled: false
+
+  mongodb:
+    enabled: true
+    workloadKind: Deployment
+    tier: db
+    image: "bsathi2020/mongodb:v1"
+    args:
+      - "--bind_ip_all"
+    replicas: 1
+    containerPort: 27017
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 27017
+    startupProbe:
+      tcpSocket:
+        port: 27017
+      failureThreshold: 36
+      periodSeconds: 5
+    readinessProbe:
+      tcpSocket:
+        port: 27017
+      initialDelaySeconds: 10
+      periodSeconds: 10
+    livenessProbe:
+      tcpSocket:
+        port: 27017
+      initialDelaySeconds: 5
+      periodSeconds: 5
+
+  mysql:
+    enabled: true
+    workloadKind: Deployment
+    tier: db
+    image: "bsathi2020/mysql:v1"
+    replicas: 1
+    containerPort: 3306
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 3306
+    configMap:
+      enabled: true
+      data:
+        my.cnf: |
+          [mysqld]
+          innodb_redo_log_capacity = 2G
+    volumeMounts:
+      - name: mysql-config
+        mountPath: /etc/mysql/conf.d/my.cnf
+        subPath: my.cnf
+    volumes:
+      - name: mysql-config
+        configMap:
+          name: mysql
+    startupProbe:
+      tcpSocket:
+        port: 3306
+      initialDelaySeconds: 15
+      failureThreshold: 60
+      periodSeconds: 10
+    readinessProbe:
+      tcpSocket:
+        port: 3306
+      initialDelaySeconds: 5
+      periodSeconds: 10
+    livenessProbe:
+      tcpSocket:
+        port: 3306
+      initialDelaySeconds: 15
+      periodSeconds: 20
+
+  redis:
+    enabled: true
+    workloadKind: Deployment
+    tier: db
+    image: "redis:7.0"
+    replicas: 1
+    containerPort: 6379
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 6379
+    readinessProbe:
+      tcpSocket:
+        port: 6379
+      initialDelaySeconds: 10
+      periodSeconds: 10
+    livenessProbe:
+      tcpSocket:
+        port: 6379
+      initialDelaySeconds: 5
+      periodSeconds: 5
+
+  rabbitmq:
+    enabled: true
+    workloadKind: Deployment
+    tier: db
+    image: "rabbitmq:3"
+    replicas: 1
+    containerPort: 5672
+    service:
+      enabled: true
+      type: ClusterIP
+      port: 5672
+    env:
+      RABBITMQ_DEFAULT_USER: "roboshop"
+      RABBITMQ_DEFAULT_PASS: "roboshop123"
+    startupProbe:
+      tcpSocket:
+        port: 5672
+      failureThreshold: 60
+      periodSeconds: 5
+    readinessProbe:
+      tcpSocket:
+        port: 5672
+      initialDelaySeconds: 15
+      periodSeconds: 10
+    livenessProbe:
+      tcpSocket:
+        port: 5672
+      initialDelaySeconds: 20
+      periodSeconds: 5
+
+networkPolicies:
+  mongodbAcceptCatalogue:
+    enabled: true
+    name: mongodb-accept-catalogue
+    targetService: mongodb
+    ingress:
+      - fromServices:
+          - catalogue
+          - user
+        ports:
+          - protocol: TCP
+            port: 27017

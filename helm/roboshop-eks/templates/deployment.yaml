@@ -1,0 +1,212 @@
+{{- $root := . -}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $workloadKind := default "Deployment" $svc.workloadKind }}
+{{- $tier := default "backend" $svc.tier }}
+{{- $configMap := get $svc "configMap" }}
+{{- $secret := get $svc "secret" }}
+{{- $persistence := get $svc "persistence" }}
+{{- if eq $workloadKind "Pod" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "roboshop.namespace" $root }}
+  labels:
+    project: {{ include "roboshop.projectName" $root }}
+    component: {{ $name }}
+    tier: {{ $tier }}
+{{- with $svc.labels }}
+{{ toYaml . | indent 4 }}
+{{- end }}
+spec:
+{{- with $root.Values.imagePullSecrets }}
+{{- if gt (len .) 0 }}
+  imagePullSecrets:
+{{ toYaml . | indent 4 }}
+{{- end }}
+{{- end }}
+{{- if or $root.Values.serviceAccount.create $root.Values.serviceAccount.name }}
+  serviceAccountName: {{ default "roboshop-eks" $root.Values.serviceAccount.name }}
+{{- end }}
+  containers:
+    - name: {{ $name }}
+      image: "{{ $svc.image }}"
+      imagePullPolicy: {{ default $root.Values.imagePullPolicy $svc.imagePullPolicy }}
+{{- with $svc.command }}
+      command:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- with $svc.args }}
+      args:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- with $svc.env }}
+      env:
+{{- range $k, $v := . }}
+        - name: {{ $k }}
+          value: {{ $v | quote }}
+{{- end }}
+{{- end }}
+{{- if or (and $configMap $configMap.enabled $svc.envFromConfigMap) (and $secret $secret.enabled $svc.envFromSecret) }}
+      envFrom:
+{{- if and $configMap $configMap.enabled $svc.envFromConfigMap }}
+        - configMapRef:
+            name: {{ $name }}
+{{- end }}
+{{- if and $secret $secret.enabled $svc.envFromSecret }}
+        - secretRef:
+            name: {{ $name }}
+{{- end }}
+{{- end }}
+{{- if $svc.containerPort }}
+      ports:
+        - name: {{ default "app-port" $svc.portName }}
+          containerPort: {{ $svc.containerPort }}
+{{- end }}
+{{- with $svc.startupProbe }}
+      startupProbe:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- with $svc.readinessProbe }}
+      readinessProbe:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- with $svc.livenessProbe }}
+      livenessProbe:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- if or (and $persistence $persistence.enabled) $svc.volumeMounts }}
+      volumeMounts:
+{{- if and $persistence $persistence.enabled }}
+        - name: {{ printf "%s-data" $name }}
+          mountPath: {{ $persistence.mountPath }}
+{{- end }}
+{{- with $svc.volumeMounts }}
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- end }}
+{{- if or (and $persistence $persistence.enabled) $svc.volumes }}
+  volumes:
+{{- if and $persistence $persistence.enabled }}
+    - name: {{ printf "%s-data" $name }}
+      persistentVolumeClaim:
+        claimName: {{ printf "%s-data" $name }}
+{{- end }}
+{{- with $svc.volumes }}
+{{ toYaml . | indent 4 }}
+{{- end }}
+{{- end }}
+---
+{{- else }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "roboshop.namespace" $root }}
+  labels:
+    project: {{ include "roboshop.projectName" $root }}
+    component: {{ $name }}
+    tier: {{ $tier }}
+spec:
+  replicas: {{ default 1 $svc.replicas }}
+  selector:
+    matchLabels:
+      project: {{ include "roboshop.projectName" $root }}
+      component: {{ $name }}
+      tier: {{ $tier }}
+  template:
+    metadata:
+      labels:
+        project: {{ include "roboshop.projectName" $root }}
+        component: {{ $name }}
+        tier: {{ $tier }}
+{{- with $svc.labels }}
+{{ toYaml . | indent 8 }}
+{{- end }}
+    spec:
+{{- with $root.Values.imagePullSecrets }}
+{{- if gt (len .) 0 }}
+      imagePullSecrets:
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- end }}
+{{- if or $root.Values.serviceAccount.create $root.Values.serviceAccount.name }}
+      serviceAccountName: {{ default "roboshop-eks" $root.Values.serviceAccount.name }}
+{{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $svc.image }}"
+          imagePullPolicy: {{ default $root.Values.imagePullPolicy $svc.imagePullPolicy }}
+{{- with $svc.command }}
+          command:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- with $svc.args }}
+          args:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- with $svc.env }}
+          env:
+{{- range $k, $v := . }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+{{- end }}
+{{- end }}
+{{- if or (and $configMap $configMap.enabled $svc.envFromConfigMap) (and $secret $secret.enabled $svc.envFromSecret) }}
+          envFrom:
+{{- if and $configMap $configMap.enabled $svc.envFromConfigMap }}
+            - configMapRef:
+                name: {{ $name }}
+{{- end }}
+{{- if and $secret $secret.enabled $svc.envFromSecret }}
+            - secretRef:
+                name: {{ $name }}
+{{- end }}
+{{- end }}
+{{- if $svc.containerPort }}
+          ports:
+            - name: {{ default "app-port" $svc.portName }}
+              containerPort: {{ $svc.containerPort }}
+{{- end }}
+{{- with $svc.startupProbe }}
+          startupProbe:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- with $svc.readinessProbe }}
+          readinessProbe:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- with $svc.livenessProbe }}
+          livenessProbe:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- if or (and $persistence $persistence.enabled) $svc.volumeMounts }}
+          volumeMounts:
+{{- if and $persistence $persistence.enabled }}
+            - name: {{ printf "%s-data" $name }}
+              mountPath: {{ $persistence.mountPath }}
+{{- end }}
+{{- with $svc.volumeMounts }}
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- end }}
+{{- with $svc.resources }}
+          resources:
+{{ toYaml . | indent 12 }}
+{{- end }}
+{{- if or (and $persistence $persistence.enabled) $svc.volumes }}
+      volumes:
+{{- if and $persistence $persistence.enabled }}
+        - name: {{ printf "%s-data" $name }}
+          persistentVolumeClaim:
+            claimName: {{ printf "%s-data" $name }}
+{{- end }}
+{{- with $svc.volumes }}
+{{ toYaml . | indent 8 }}
+{{- end }}
+{{- end }}
+---
+{{- end }}
+{{- end }}
+{{- end }}

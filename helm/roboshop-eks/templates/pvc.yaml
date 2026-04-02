@@ -1,0 +1,24 @@
+{{- range $name, $svc := .Values.services }}
+{{- $persistence := get $svc "persistence" }}
+{{- if and $svc.enabled $persistence $persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ printf "%s-data" $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    project: {{ $.Values.projectName | default "roboshop" }}
+    component: {{ $name }}
+    tier: {{ default "backend" $svc.tier }}
+spec:
+  accessModes:
+{{ toYaml $persistence.accessModes | indent 4 }}
+  resources:
+    requests:
+      storage: {{ $persistence.size }}
+{{- with $persistence.storageClassName }}
+  storageClassName: {{ . }}
+{{- end }}
+---
+{{- end }}
+{{- end }}

@@ -1,0 +1,31 @@
+{{- range $name, $svc := .Values.services }}
+{{- $service := get $svc "service" }}
+{{- $serviceEnabled := true }}
+{{- if $service }}
+{{- if hasKey $service "enabled" }}
+{{- $serviceEnabled = $service.enabled }}
+{{- end }}
+{{- end }}
+{{- if and $svc.enabled $serviceEnabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    project: {{ $.Values.projectName | default "roboshop" }}
+    component: {{ $name }}
+    tier: {{ default "backend" $svc.tier }}
+spec:
+  type: {{ default "ClusterIP" $service.type }}
+  ports:
+    - port: {{ default 80 $service.port }}
+      targetPort: {{ default 80 $svc.containerPort }}
+      protocol: TCP
+  selector:
+    project: {{ $.Values.projectName | default "roboshop" }}
+    component: {{ $name }}
+    tier: {{ default "backend" $svc.tier }}
+---
+{{- end }}
+{{- end }}

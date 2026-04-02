@@ -1,0 +1,24 @@
+{{- range $name, $svc := .Values.services }}
+{{- $configMap := get $svc "configMap" }}
+{{- if and $svc.enabled $configMap $configMap.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    project: {{ $.Values.projectName | default "roboshop" }}
+    component: {{ $name }}
+    tier: {{ default "backend" $svc.tier }}
+data:
+{{- range $k, $v := $configMap.data }}
+{{- if contains "\n" (toString $v) }}
+  {{ $k }}: |
+{{ $v | nindent 4 }}
+{{- else }}
+  {{ $k }}: {{ $v | quote }}
+{{- end }}
+{{- end }}
+---
+{{- end }}
+{{- end }}

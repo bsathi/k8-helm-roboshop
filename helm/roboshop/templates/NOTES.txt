@@ -1,0 +1,9 @@
+Thank you for installing the Roboshop Helm chart.
+
+To access frontend on Minikube:
+
+  - Run: minikube service frontend -n {{ .Release.Namespace }}
+
+To uninstall:
+
+  helm uninstall {{ .Release.Name }} -n {{ .Release.Namespace }}

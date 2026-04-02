@@ -1,0 +1,6 @@
+apiVersion: v2
+name: roboshop
+description: "Umbrella Helm chart to deploy the Roboshop microservices on Minikube"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

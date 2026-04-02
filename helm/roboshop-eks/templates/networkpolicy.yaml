@@ -1,0 +1,31 @@
+{{- range $policyName, $policy := .Values.networkPolicies }}
+{{- if $policy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ default $policyName $policy.name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      project: {{ $.Values.projectName | default "roboshop" }}
+      component: {{ $policy.targetService }}
+      tier: {{ default "backend" (index $.Values.services $policy.targetService).tier }}
+  policyTypes:
+    - Ingress
+  ingress:
+{{- range $rule := $policy.ingress }}
+    - from:
+{{- range $fromSvc := $rule.fromServices }}
+        - podSelector:
+            matchLabels:
+              project: {{ $.Values.projectName | default "roboshop" }}
+              component: {{ $fromSvc }}
+              tier: {{ default "backend" (index $.Values.services $fromSvc).tier }}
+{{- end }}
+      ports:
+{{ toYaml $rule.ports | indent 8 }}
+{{- end }}
+---
+{{- end }}
+{{- end }}

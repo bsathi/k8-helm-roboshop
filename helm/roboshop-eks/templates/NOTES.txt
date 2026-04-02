@@ -1,0 +1,13 @@
+Thank you for installing the Roboshop EKS Helm chart.
+
+To check the frontend Service:
+
+  kubectl get svc frontend -n {{ .Release.Namespace }}
+
+If ALB ingress is enabled, check the ingress hostname:
+
+  kubectl get ingress frontend -n {{ .Release.Namespace }}
+
+To uninstall:
+
+  helm uninstall {{ .Release.Name }} -n {{ .Release.Namespace }}
